@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Checkout Seguro | KatyCamNail</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        :root { --gold: #c5a059; --azure: #00ffff; --pink: #ffb7c5; }
+        body { background: #000; color: #fff; padding: 40px; font-family: 'Montserrat', sans-serif; }
+        .receipt-card { background: #fff; color: #000; padding: 30px; border-radius: 8px; font-family: 'Courier New', monospace; }
+        .btn-pay-now { background: var(--gold); color: #000; border: none; width: 100%; padding: 15px; font-weight: bold; letter-spacing: 2px; transition: 0.3s; }
+        .btn-pay-now:hover { background: var(--pink); transform: scale(1.02); }
+        .input-luxe { background: #111 !important; border: 1px solid #333 !important; color: #fff !important; margin-bottom: 15px; }
+        .glass-card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 15px; padding: 20px; }
+        .btn-luxe { background: transparent; border: 1px solid var(--gold); color: var(--gold); padding: 10px 20px; text-transform: uppercase; cursor: pointer; transition: 0.4s; }
+    </style>
+</head>
+<body>
+    <div class="container" style="max-width: 800px;">
+        <div id="checkout-view" class="row">
+            <div class="col-md-5 mb-4">
+                <div class="receipt-card">
+                    <h6 class="text-center fw-bold">RESUMEN</h6><hr>
+                    <div id="c-items" class="small mb-3"></div><hr>
+                    <div class="d-flex justify-content-between small"><span>Subtotal:</span><span id="sub">$0</span></div>
+                    <div class="d-flex justify-content-between small"><span>Taxes:</span><span id="tax">$0</span></div><hr>
+                    <div class="d-flex justify-content-between fw-bold"><span>TOTAL:</span><span id="total">$0</span></div>
+                </div>
+            </div>
+            <div class="col-md-7">
+                <h4 class="italic text-gold mb-4" style="font-family: serif;">Detalles de Pago</h4>
+                <div id="pay-form">
+                    <input type="text" class="form-control input-luxe" placeholder="Nombre en Tarjeta">
+                    <input type="text" class="form-control input-luxe" placeholder="0000 0000 0000 0000">
+                    <div class="row">
+                        <div class="col-6"><input type="text" class="form-control input-luxe" placeholder="MM/YY"></div>
+                        <div class="col-6"><input type="text" class="form-control input-luxe" placeholder="CVV"></div>
+                    </div>
+                    <div id="conv-alert" class="alert alert-info d-none small bg-dark text-info border-info">Aplicando Plan de Pago Especial (Depósito).</div>
+                    <button class="btn-pay-now" onclick="processOrder()">FINALIZAR COMPRA</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="success-view" class="d-none text-center py-5">
+            <div class="mb-4">
+                <i class="bi bi-check2-circle text-azure" style="font-size: 5rem; filter: drop-shadow(0 0 15px rgba(0,255,255,0.4));"></i>
+            </div>
+            <h2 class="italic text-gold" style="font-family: serif; font-size: 2.5rem;">¡Bienvenida a la Élite!</h2>
+            <p class="lead mb-4" style="font-weight: 300; opacity: 0.8;">Tu orden <span class="fw-bold text-pink" id="res-oid"></span> ha sido recibida.</p>
+            
+            <div class="glass-card p-4 mb-4 text-start mx-auto" style="max-width: 450px;">
+                <p class="small mb-2"><i class="bi bi-envelope-heart me-2 text-gold"></i> Hemos registrado tu pedido en nuestra maquinaria.</p>
+                <p class="small mb-0"><i class="bi bi-clock-history me-2 text-gold"></i> En breve, Katy validará el pago y recibirás un correo con tus accesos.</p>
+            </div>
+            <button class="btn-luxe" onclick="window.location.href='index.html'">Volver a la Boutique</button>
+        </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script>
+        firebase.initializeApp({ databaseURL: "https://tus-citas-default-rtdb.firebaseio.com" });
+        const db = firebase.database();
+        const cart = JSON.parse(localStorage.getItem('katy_cart')) || [];
+        let finalAmt = 0, method = "Card";
+
+        async function init() {
+            const log = (await db.ref('config/logistics').once('value')).val();
+            const pay = (await db.ref('config/payments').once('value')).val();
+            let s = cart.reduce((a, i) => a + parseFloat(i.price), 0);
+            let t = s * (parseFloat(log.taxRate)/100);
+            finalAmt = s + t;
+            
+            cart.forEach(i => document.getElementById('c-items').innerHTML += `<div>${i.name}</div>`);
+            document.getElementById('sub').innerText = `$${s.toFixed(2)}`;
+            document.getElementById('tax').innerText = `$${t.toFixed(2)}`;
+            document.getElementById('total').innerText = `$${finalAmt.toFixed(2)}`;
+
+            if(pay.convenio) {
+                finalAmt = finalAmt * (pay.convenioPercent/100);
+                method = "Convenio";
+                document.getElementById('total').innerText = `$${finalAmt.toFixed(2)} (Depósito)`;
+                document.getElementById('conv-alert').classList.remove('d-none');
+            }
+        }
+
+        function processOrder() {
+            const id = "KC-" + Math.floor(1000 + Math.random()*9000);
+            db.ref('pedidos').push({ orderID: id, total: finalAmt.toFixed(2), method: method, items: cart.map(i=>i.name).join(", "), date: new Date().toLocaleDateString(), status: "Pendiente", reviewed: false })
+            .then(() => {
+                document.getElementById('checkout-view').classList.add('d-none');
+                document.getElementById('success-view').classList.remove('d-none');
+                document.getElementById('res-oid').innerText = id;
+                localStorage.removeItem('katy_cart');
+            });
+        }
+        init();
+    </script>
+</body>
+</html>
